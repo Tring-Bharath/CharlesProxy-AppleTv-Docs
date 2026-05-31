@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Charles Proxy on Apple TV via WiFi</title>
+  <meta name="description" content="Step-by-step guide to capturing Apple TV network traffic using Charles Proxy over WiFi — no cables needed." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0f14;
+      --surface: #13161d;
+      --surface-2: #1a1e28;
+      --border: #272c3a;
+      --accent: #5b6af8;
+      --accent-glow: rgba(91, 106, 248, 0.15);
+      --accent-2: #a78bfa;
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #f87171;
+      --text: #e2e8f0;
+      --text-muted: #8892a4;
+      --text-dim: #4b5563;
+      --code-bg: #0a0c10;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      position: relative;
+      overflow: hidden;
+      padding: 80px 24px 64px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 50% -10%, rgba(91,106,248,0.25) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 40% at 80% 80%, rgba(167,139,250,0.1) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-glow);
+      border: 1px solid rgba(91,106,248,0.35);
+      color: var(--accent-2);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 5px 14px;
+      border-radius: 100px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #e2e8f0 30%, var(--accent-2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 16px;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      max-width: 520px;
+      margin: 0 auto 32px;
+    }
+
+    .prereq-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 7px 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .pill:hover { border-color: var(--accent); color: var(--text); }
+    .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+
+    /* ── Layout ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      max-width: 1100px;
+      margin: 0 auto;
+      gap: 0;
+    }
+
+    /* ── Sidebar TOC ── */
+    aside {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      padding: 32px 0 32px 24px;
+      height: fit-content;
+    }
+
+    .toc-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 16px;
+    }
+
+    .toc-list { list-style: none; }
+
+    .toc-list li + li { margin-top: 2px; }
+
+    .toc-list a {
+      display: block;
+      font-size: 13px;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      border-left: 2px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .toc-list a:hover,
+    .toc-list a.active {
+      color: var(--accent-2);
+      background: var(--accent-glow);
+      border-left-color: var(--accent);
+    }
+
+    .toc-list .toc-sub a {
+      padding-left: 22px;
+      font-size: 12px;
+    }
+
+    /* ── Main Content ── */
+    main {
+      padding: 40px 32px 80px;
+      border-left: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    /* ── Phase Cards ── */
+    .phase {
+      margin-bottom: 56px;
+    }
+
+    .phase-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .phase-label .num {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 50%;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    h2 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 24px;
+    }
+
+    /* ── Step ── */
+    .step {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 32px;
+    }
+
+    .step-number {
+      flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-2);
+      margin-top: 2px;
+    }
+
+    .step-body { flex: 1; min-width: 0; }
+
+    h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    p { color: var(--text-muted); margin-bottom: 12px; }
+    p:last-child { margin-bottom: 0; }
+
+    /* ── Navigation Path ── */
+    .nav-path {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      font-size: 13px;
+      margin: 10px 0;
+    }
+
+    .nav-path span { color: var(--text-muted); }
+    .nav-path .arrow { color: var(--text-dim); }
+    .nav-path strong { color: var(--accent-2); font-weight: 600; }
+
+    /* ── Code blocks ── */
+    .code-block {
+      position: relative;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin: 14px 0;
+    }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .code-lang {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .copy-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-family: 'Inter', sans-serif;
+      padding: 3px 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent-2); }
+    .copy-btn.copied { border-color: var(--green); color: var(--green); }
+
+    pre {
+      padding: 16px;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      line-height: 1.7;
+      color: #c9d1d9;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: var(--accent-2);
+    }
+
+    /* ── Tabs (for server options) ── */
+    .tabs { margin: 14px 0; }
+
+    .tab-list {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      cursor: pointer;
+      margin-bottom: -1px;
+      transition: all 0.2s;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent-2); border-bottom-color: var(--accent); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Callout ── */
+    .callout {
+      display: flex;
+      gap: 12px;
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+
+    .callout-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+    .callout-body { color: var(--text-muted); }
+    .callout-body strong { color: var(--text); }
+
+    .callout.tip {
+      background: rgba(52, 211, 153, 0.07);
+      border: 1px solid rgba(52, 211, 153, 0.2);
+    }
+
+    .callout.warning {
+      background: rgba(251, 191, 36, 0.07);
+      border: 1px solid rgba(251, 191, 36, 0.2);
+    }
+
+    .callout.info {
+      background: rgba(91, 106, 248, 0.08);
+      border: 1px solid rgba(91, 106, 248, 0.2);
+    }
+
+    /* ── Divider ── */
+    hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 48px 0;
+    }
+
+    /* ── Success banner ── */
+    .success-banner {
+      background: linear-gradient(135deg, rgba(52,211,153,0.1), rgba(91,106,248,0.1));
+      border: 1px solid rgba(52,211,153,0.25);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 48px;
+    }
+
+    .success-icon { font-size: 2.5rem; flex-shrink: 0; }
+    .success-body h3 { color: var(--green); margin-bottom: 4px; font-size: 1.05rem; }
+    .success-body p { color: var(--text-muted); font-size: 14px; }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { display: none; }
+      main { border-left: none; padding: 24px 20px 60px; }
+      header { padding: 52px 20px 40px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="badge">📡 tvOS Dev Guide</div>
+  <h1>Charles Proxy on Apple TV</h1>
+  <p class="subtitle">Capture network traffic from a physical Apple TV over WiFi — no cables, no USB-C required.</p>
+  <div class="prereq-pills">
+    <div class="pill"><span class="dot"></span> Apple TV on WiFi</div>
+    <div class="pill"><span class="dot"></span> Mac on same network</div>
+    <div class="pill"><span class="dot"></span> Apple Configurator 2</div>
+    <div class="pill"><span class="dot"></span> Charles Proxy</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Sidebar TOC -->
+  <aside>
+    <p class="toc-title">On this page</p>
+    <ul class="toc-list">
+      <li><a href="#phase1">Phase 1 — Profile</a></li>
+      <ul class="toc-sub">
+        <li><a href="#step-export">Export Certificate</a></li>
+        <li><a href="#step-create">Create Profile</a></li>
+        <li><a href="#step-save">Save Profile</a></li>
+      </ul>
+      <li><a href="#phase2">Phase 2 — Install</a></li>
+      <ul class="toc-sub">
+        <li><a href="#step-server">Start HTTP Server</a></li>
+        <li><a href="#step-atv">Open on Apple TV</a></li>
+        <li><a href="#step-download">Download Profile</a></li>
+        <li><a href="#step-trust">Trust Certificate</a></li>
+      </ul>
+    </ul>
+  </aside>
+
+  <!-- Main Content -->
+  <main>
+
+    <!-- Phase 1 -->
+    <section class="phase" id="phase1">
+      <div class="phase-label"><span class="num">1</span> Phase One</div>
+      <h2>Prepare a Configuration Profile</h2>
+      <p>When setting up Charles on an iPhone, we configure proxy settings in WiFi and install the Charles Root Certificate. For Apple TV, we bundle both into a <strong>configuration profile</strong> using Apple Configurator.</p>
+
+      <!-- Step 1 -->
+      <div class="step" id="step-export">
+        <div class="step-number">1</div>
+        <div class="step-body">
+          <h3>Export the Charles Root Certificate</h3>
+          <p>In Charles, navigate to:</p>
+          <div class="nav-path">
+            <strong>Help</strong><span class="arrow">→</span>
+            <strong>SSL Proxying</strong><span class="arrow">→</span>
+            <strong>Save Charles Root Certificate</strong>
+          </div>
+          <p>Save it as a <code>.cer</code> file somewhere accessible on your Mac.</p>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="step" id="step-create">
+        <div class="step-number">2</div>
+        <div class="step-body">
+          <h3>Create the Profile in Apple Configurator</h3>
+          <div class="callout info">
+            <span class="callout-icon">ℹ️</span>
+            <span class="callout-body"><strong>Apple Configurator 2</strong> is free on the Mac App Store.</span>
+          </div>
+          <p>Open <strong>Apple Configurator</strong> on your MacBook, then go to <strong>File → New Profile</strong>.</p>
+
+          <p><strong>Configure WiFi</strong></p>
+          <p>Select <strong>Wi-Fi</strong> from the sidebar → click <strong>Configure</strong>.</p>
+          <ul style="color: var(--text-muted); padding-left: 20px; margin-bottom: 12px;">
+            <li>Set the <strong style="color: var(--text);">SSID</strong> to your WiFi network name</li>
+            <li>Change <strong style="color: var(--text);">Proxy Setup</strong> from <code>None</code> to <code>Manual</code></li>
+            <li>Enter your <strong style="color: var(--text);">Mac's IP address</strong> and Charles port (default: <code>8888</code>)</li>
+          </ul>
+
+          <p><strong>Configure Certificate</strong></p>
+          <p>Select <strong>Certificates</strong> from the sidebar → click <strong>Configure</strong> → select the <code>.cer</code> file exported in Step 1.</p>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="step" id="step-save">
+        <div class="step-number">3</div>
+        <div class="step-body">
+          <h3>Save the Profile</h3>
+          <p>Go to <strong>File → Save</strong> and name it <code>CharlesProfile</code>. It will be saved as:</p>
+          <div class="code-block">
+            <div class="code-header"><span class="code-lang">filename</span></div>
+            <pre>CharlesProfile.mobileconfig</pre>
+          </div>
+          <div class="callout tip">
+            <span class="callout-icon">✅</span>
+            <span class="callout-body">This profile instructs Apple TV to route traffic through Charles on the specified WiFi network and installs the Charles Root Certificate.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <hr />
+
+    <!-- Phase 2 -->
+    <section class="phase" id="phase2">
+      <div class="phase-label"><span class="num">2</span> Phase Two</div>
+      <h2>Install the Configuration Profile</h2>
+      <p>Now we'll serve the profile from your Mac and install it directly on the Apple TV.</p>
+
+      <!-- Step 1 -->
+      <div class="step" id="step-server">
+        <div class="step-number">1</div>
+        <div class="step-body">
+          <h3>Start a Local HTTP Server</h3>
+          <p>Open Terminal and navigate to the folder containing <code>CharlesProfile.mobileconfig</code>, then start a server on port <code>8001</code>:</p>
+
+          <div class="tabs">
+            <div class="tab-list">
+              <button class="tab-btn active" onclick="switchTab(event, 'node')">Node.js</button>
+              <button class="tab-btn" onclick="switchTab(event, 'python')">Python</button>
+              <button class="tab-btn" onclick="switchTab(event, 'ruby')">Ruby</button>
+            </div>
+            <div class="tab-panel active" id="tab-node">
+              <div class="code-block">
+                <div class="code-header"><span class="code-lang">bash</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+                <pre>npx http-server --port 8001</pre>
+              </div>
+            </div>
+            <div class="tab-panel" id="tab-python">
+              <div class="code-block">
+                <div class="code-header"><span class="code-lang">bash</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+                <pre>python3 -m http.server 8001</pre>
+              </div>
+            </div>
+            <div class="tab-panel" id="tab-ruby">
+              <div class="code-block">
+                <div class="code-header"><span class="code-lang">bash</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+                <pre>ruby -run -ehttpd . -p8001</pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout tip">
+            <span class="callout-icon">💡</span>
+            <span class="callout-body">Find your Mac's IP by running <code>ipconfig getifaddr en0</code> in a new Terminal tab.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="step" id="step-atv">
+        <div class="step-number">2</div>
+        <div class="step-body">
+          <h3>Open the Profile Installer on Apple TV</h3>
+          <p>Make sure your Apple TV is on the same WiFi network as your Mac, then navigate to:</p>
+          <div class="nav-path">
+            <strong>Settings</strong><span class="arrow">→</span>
+            <strong>General</strong><span class="arrow">→</span>
+            <strong>Privacy &amp; Security</strong><span class="arrow">→</span>
+            <strong>Share Apple TV Analytics</strong>
+          </div>
+          <p>With the focus on <strong>Share Apple TV Analytics</strong>, press the <strong>Play/Pause ⏯</strong> button on your Siri Remote.</p>
+          <p>Select <strong>Add Profile</strong> from the menu that appears.</p>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="step" id="step-download">
+        <div class="step-number">3</div>
+        <div class="step-body">
+          <h3>Download and Install the Profile</h3>
+          <p>Enter the URL of your locally served profile. For example:</p>
+          <div class="code-block">
+            <div class="code-header"><span class="code-lang">url</span><button class="copy-btn" onclick="copyCode(this)">Copy</button></div>
+            <pre>http://192.168.1.4:8001/CharlesProfile.mobileconfig</pre>
+          </div>
+          <div class="callout info">
+            <span class="callout-icon">ℹ️</span>
+            <span class="callout-body">Replace <code>192.168.1.4</code> with your Mac's actual IP address. You can type this using the on-screen keyboard, dictate it, or use the Remote app on your iPhone.</span>
+          </div>
+          <p>Once entered, click <strong>Done</strong> → <strong>Install</strong>.</p>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="step" id="step-trust">
+        <div class="step-number">4</div>
+        <div class="step-body">
+          <h3>Trust the Certificate</h3>
+          <p>After installation, manually trust the Charles certificate to enable SSL proxying. Navigate to:</p>
+          <div class="nav-path">
+            <strong>Settings</strong><span class="arrow">→</span>
+            <strong>General</strong><span class="arrow">→</span>
+            <strong>About</strong><span class="arrow">→</span>
+            <strong>Certificate Trust Settings</strong>
+          </div>
+          <p>Select <strong>Charles Proxy CA</strong> → tap <strong>Continue</strong> to trust it.</p>
+          <div class="callout warning">
+            <span class="callout-icon">⚠️</span>
+            <span class="callout-body"><strong>Heads up:</strong> Trusting the certificate will briefly disconnect your Apple TV from WiFi. Simply reconnect with your WiFi password — the proxy settings from the profile will apply automatically.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Success Banner -->
+    <div class="success-banner">
+      <div class="success-icon">🎉</div>
+      <div class="success-body">
+        <h3>You're all set!</h3>
+        <p>Charles Proxy is now capturing HTTP/HTTPS traffic from your physical Apple TV. All requests will appear in the Charles session window.</p>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  // Tab switching
+  function switchTab(e, id) {
+    const tabs = e.target.closest('.tabs');
+    tabs.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    tabs.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    e.target.classList.add('active');
+    tabs.querySelector('#tab-' + id).classList.add('active');
+  }
+
+  // Copy button
+  function copyCode(btn) {
+    const pre = btn.closest('.code-block').querySelector('pre');
+    navigator.clipboard.writeText(pre.textContent.trim()).then(() => {
+      btn.textContent = 'Copied!';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  // Active TOC highlight on scroll
+  const sections = document.querySelectorAll('[id]');
+  const links = document.querySelectorAll('.toc-list a');
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const active = document.querySelector(`.toc-list a[href="#${entry.target.id}"]`);
+        if (active) active.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>
